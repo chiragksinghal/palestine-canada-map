@@ -2,8 +2,9 @@
 const width = 960;
 const height = 400;          // map height (counter and slider sit below it)
 const svg = d3.select("#map");
+const tooltip = d3.select("#tooltip");
 
-const origin = [34.45, 31.50];   // Gaza [longitude, latitude]
+const origin = [34.45, 31.50];   // Gaza [longitude, latitude]: where dots take off
 
 // ---------- 2. Matching QGIS: lon/lat → pixels ----------
 // MUST match QGIS → map item → Item Properties → Extents
@@ -12,6 +13,12 @@ const extent = { xmin: -145, xmax: 47, ymin: 4, ymax: 84 };
 const x = d3.scaleLinear().domain([extent.xmin, extent.xmax]).range([0, width]);
 const y = d3.scaleLinear().domain([extent.ymin, extent.ymax]).range([height, 0]);
 const project = ([lon, lat]) => [x(lon), y(lat)];
+
+// The same lon/lat → pixel rule, in the form d3.geoPath needs to draw shapes
+const flatProjection = d3.geoTransform({
+  point(lon, lat) { this.stream.point(x(lon), y(lat)); }
+});
+const flatPath = d3.geoPath(flatProjection);
 
 // ---------- 3. The QGIS map as background ----------
 // Bump ?v= every time you replace basemap.png
@@ -89,12 +96,14 @@ function bezier(d, t) {
   ];
 }
 
-// ---------- 6. Load Canada's outline, then build everything ----------
+// ---------- 6. Load the country outlines, then build everything ----------
 d3.json("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json")
   .then(world => {
-    const countries = topojson.feature(world, world.objects.countries);
-    const canada = countries.features.find(f => f.id === "124");   // 124 = Canada
-    build(canada);
+    const countries = topojson.feature(world, world.objects.countries).features;
+    const canada = countries.find(f => f.id === "124");   // 124 = Canada
+    const palestine = countries.find(f => f.id === "275" ||
+      (f.properties && f.properties.name === "Palestine"));   // 275 = Palestine
+    build(canada, palestine);
   });
 
 // Pick a random point inside Canada (below SEAT_MAX_LAT)
@@ -131,11 +140,95 @@ function evenSeats(shape, bounds, count) {
   return seats;
 }
 
-function build(canada) {
+function build(canada, palestine) {
   const bounds = d3.geoBounds(canada);
   const maxDots = d3.max(data, d => d.students);   // one dot per student
   const seats = evenSeats(canada, bounds, maxDots);
 
+  // ---------- 7. Hover areas: invisible copies of each outline that catch the mouse ----------
+  let hovering = null;       // "canada", "palestine" or null
+  let lastPointer = null;
+
+  const canadaHover = svg.append("path")
+    .datum(canada)
+    .attr("d", flatPath)
+    .attr("fill", "transparent")     // invisible, but still catches the mouse
+    .attr("stroke", "none")
+    .attr("stroke-linejoin", "round");
+
+  const palestineHover = svg.append("path")
+    .datum(palestine)
+    .attr("d", palestine ? flatPath : null)   // skip quietly if the outline is missing
+    .attr("fill", "transparent")
+    .attr("stroke", "none")
+    .attr("stroke-linejoin", "round");
+
+  // Put the box next to the pointer, flipping sides near the edges
+  function placeTooltip(pointer) {
+    const box = tooltip.node().getBoundingClientRect();
+    let left = pointer.clientX + 14;
+    let top = pointer.clientY + 14;
+    if (left + box.width > window.innerWidth - 4) left = pointer.clientX - box.width - 14;
+    if (top + box.height > window.innerHeight - 4) top = pointer.clientY - box.height - 14;
+    tooltip.style("left", left + "px").style("top", top + "px");
+  }
+
+  function showCanadaTooltip(pointer) {
+    if (!shownRow) return;
+    hovering = "canada";
+    lastPointer = { clientX: pointer.clientX, clientY: pointer.clientY };
+
+    canadaHover.attr("stroke", TEXT_COLOUR).attr("stroke-width", 0.8);
+    palestineHover.attr("stroke", "none");
+
+    tooltip
+      .html(`<div class="tt-country">Canada</div>
+             <div><span class="tt-number">${shownRow.students.toLocaleString()}</span> Palestinian students</div>
+             <div class="tt-year">${shownRow.label || shownRow.year}</div>`)
+      .style("opacity", 1);
+    placeTooltip(lastPointer);
+  }
+
+  function showPalestineTooltip(pointer) {
+    hovering = "palestine";
+    lastPointer = { clientX: pointer.clientX, clientY: pointer.clientY };
+
+    palestineHover.attr("stroke", TEXT_COLOUR).attr("stroke-width", 0.8);
+    canadaHover.attr("stroke", "none");
+
+    tooltip
+      .html(`<div class="tt-country">Palestinian Authority (Gaza/West Bank)</div>`)
+      .style("opacity", 1);
+    placeTooltip(lastPointer);
+  }
+
+  function hideTooltip() {
+    hovering = null;
+    canadaHover.attr("stroke", "none");
+    palestineHover.attr("stroke", "none");
+    tooltip.style("opacity", 0);
+  }
+
+  canadaHover
+    .on("pointerenter pointermove", showCanadaTooltip)
+    .on("pointerleave", event => {
+      if (event.pointerType !== "touch") hideTooltip();   // on phones, keep it until the next tap
+    });
+
+  palestineHover
+    .on("pointerenter pointermove", showPalestineTooltip)
+    .on("pointerleave", event => {
+      if (event.pointerType !== "touch") hideTooltip();
+    });
+
+  // Phones: tapping anywhere that isn't Canada or Palestine hides the box
+  svg.on("pointerdown", event => {
+    if (event.target !== canadaHover.node() && event.target !== palestineHover.node()) {
+      hideTooltip();
+    }
+  });
+
+  // ---------- 8. The dots ----------
   // Each dot: start near Gaza, bend through the shared control points, end at its seat
   const dots = seats.map(seat => ({
     p0: [START[0] + jitter(6), START[1] + jitter(6)],
@@ -146,6 +239,7 @@ function build(canada) {
   }));
 
   const dotCircles = svg.append("g")
+    .attr("pointer-events", "none")   // dots never block the hover areas
     .selectAll("circle")
     .data(dots)
     .join("circle")
@@ -155,7 +249,7 @@ function build(canada) {
       .attr("stroke-width", 0.6)
       .attr("opacity", 0);
 
-  // ---------- 7. The counter (between the map and the slider) ----------
+  // ---------- 9. The counter (between the map and the slider) ----------
   const counter = svg.append("text")
     .attr("x", 60)                 // lines up with the start of the slider
     .attr("y", height + 24)        // just below the map
@@ -165,7 +259,7 @@ function build(canada) {
   const counterLabel = counter.append("tspan");
   const counterNumber = counter.append("tspan").attr("font-weight", "bold");
 
-  // ---------- 8. The slider ----------
+  // ---------- 10. The slider ----------
   const sliderY = 455;
 
   const sliderScale = d3.scaleLinear()
@@ -205,7 +299,7 @@ function build(canada) {
     .attr("opacity", 0)
     .text("Valid study permits held by Palestinian passport holders on May 31, 2026.");
 
-  // ---------- 9. showRow(): make the map match one data point ----------
+  // ---------- 11. showRow(): make the map match one data point ----------
   let shownRow = null;
 
   function showRow(row, instant = false) {
@@ -274,9 +368,12 @@ function build(canada) {
 
     // Show the note only at the May 2026 stop
     caveat.attr("opacity", row.special ? 1 : 0);
+
+    // If the Canada box is open, update it to the new year
+    if (hovering === "canada" && lastPointer) showCanadaTooltip(lastPointer);
   }
 
-  // ---------- 10. Dragging ----------
+  // ---------- 12. Dragging ----------
   slider.append("rect")
     .attr("x", 40).attr("width", width - 80)
     .attr("y", sliderY - 25).attr("height", 50)
@@ -293,7 +390,7 @@ function build(canada) {
           .attr("cx", sliderScale(shownRow.year));
       }));
 
-  // ---------- 11. Start ----------
+  // ---------- 13. Start ----------
   showRow(data[0], true);
   reportHeight();
 }
