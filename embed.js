@@ -6,7 +6,9 @@
     frame.src = div.dataset.src;
     frame.title = div.dataset.title || "Interactive graphic";
     frame.setAttribute("scrolling", "no");
-    frame.style.cssText = "width:100%; border:0; display:block; aspect-ratio:960/480;";
+    frame.setAttribute("allowtransparency", "true");   // older browsers: let the page show through
+    frame.style.cssText =
+      "width:100%; border:0; display:block; background:transparent; aspect-ratio:960/510;";
     div.appendChild(frame);
 
     // Listen for the graphic reporting its height, and resize to match

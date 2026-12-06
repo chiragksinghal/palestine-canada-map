@@ -3,16 +3,31 @@
 <head>
   <meta charset="utf-8">
   <title>Palestinian students in Canada</title>
+
+  <!-- Load DM Sans so the graphic matches the Gazette's font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;700&display=swap" rel="stylesheet">
+
   <style>
-    body { margin: 0; font-family: sans-serif; background: #f7f5f0; }
-    svg { display: block; width: 100%; height: auto; }
+    body {
+      margin: 0;
+      background: transparent;        /* the article page shows through */
+      font-family: "DM Sans", sans-serif;
+    }
+    svg {
+      display: block;
+      width: 100%;
+      height: auto;
+      font-family: inherit;           /* map text uses the same font */
+    }
   </style>
 </head>
 <body>
-  <svg id="map" viewBox="0 0 960 480"></svg>
+  <svg id="map" viewBox="0 0 960 510"></svg>
 
   <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
   <script src="https://cdn.jsdelivr.net/npm/topojson-client@3"></script>
-  <script src="script.js?v=6"></script>
+  <script src="script.js?v=11"></script>
 </body>
 </html>
