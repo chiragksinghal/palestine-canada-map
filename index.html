@@ -22,6 +22,20 @@
       font-family: inherit;           /* map text uses the same font */
     }
 
+    /* Source and credit line under the graphic */
+    #credits {
+      margin: 0;
+      padding: 0 6.25%;               /* lines up with the start of the slider */
+      font-size: 14px;
+      line-height: 1.45;
+      color: #555;
+    }
+    #credits a {
+      color: inherit;
+      text-decoration: underline;
+    }
+    #credits a:hover { color: #222; }
+
     /* The hover box */
     #tooltip {
       position: fixed;
@@ -44,7 +58,17 @@
   </style>
 </head>
 <body>
-  <svg id="map" viewBox="0 0 960 510"></svg>
+  <svg id="map" viewBox="0 0 960 500"></svg>
+
+  <p id="credits">
+    Source:
+    <a href="https://open.canada.ca/data/en/dataset/90115b00-f9b8-49e8-afa3-b4cff8facaee/resource/3897ef92-a491-4bab-b9c0-eb94c8b173ad"
+       target="_blank" rel="noopener">Open Government</a>,
+    <a href="https://www.canada.ca/en/immigration-refugees-citizenship/news/notices/canada-updates-temporary-measures-palestinians.html"
+       target="_blank" rel="noopener">IRCC</a>
+    · Chart: Chirag K Singhal
+  </p>
+
   <div id="tooltip"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
